@@ -4,6 +4,7 @@ let bcrypt = require('bcrypt')
 let { userPostValidation, validateResult } =
   require('../utils/validationHandler')
 let { checkLogin,checkRole } = require('../utils/authHandler')
+const { checkLogin } = require("../middlewares/auth");
 
 let userController = require("../controllers/users");
 
@@ -78,6 +79,35 @@ router.delete("/:id", async function (req, res, next) {
   } catch (err) {
     res.status(400).send({ message: err.message });
   }
+});
+
+router.post('/changepassword', checkLogin, async function (req, res, next) {
+    try {
+        let { oldPassword, newPassword } = req.body;
+        
+        // 1. Tìm user từ database qua ID lưu trong token (req.userId)
+        let user = await userController.FindByID(req.userId);
+        
+        if (!user) {
+            return res.status(404).json({ message: "Người dùng không tồn tại" });
+        }
+
+        // 2. Kiểm tra mật khẩu cũ (So sánh pass nhập vào với pass hash trong DB)
+        const isMatch = bcrypt.compareSync(oldPassword, user.password);
+        
+        if (isMatch) {
+            // 3. Hash mật khẩu mới và lưu
+            const salt = bcrypt.genSaltSync(10);
+            user.password = bcrypt.hashSync(newPassword, salt);
+            
+            await user.save();
+            return res.status(200).json({ message: "Đã cập nhật mật khẩu thành công" });
+        } else {
+            return res.status(400).json({ message: "Mật khẩu cũ không chính xác" });
+        }
+    } catch (error) {
+        res.status(500).json({ message: "Lỗi hệ thống", error: error.message });
+    }
 });
 
 module.exports = router;
